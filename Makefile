@@ -15,7 +15,8 @@ OBJECTS = source/loader.o \
           drivers/interrupt_asm.o \
           drivers/hardware_interrupt_enabler.o \
           drivers/interrupts.o \
-          drivers/keyboard.o
+          drivers/keyboard.o \
+          drivers/terminal.o
 
 all: os.iso
 

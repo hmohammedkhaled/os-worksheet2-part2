@@ -13,11 +13,14 @@ os-worksheet2-part2/
 │   ├── interrupt_handlers.asm             # lidt assembly wrapper
 │   ├── interrupts.c / .h                  # IDT setup & keyboard interrupt dispatcher
 │   ├── io.asm / .h                        # x86 port I/O (inb / outb)
-│   ├── keyboard.c / .h                    # PS/2 scan code reader & US QWERTY mapper
+│   ├── keyboard.c / .h                    # PS/2 scan code reader & circular input buffer
 │   ├── pic.c / .h                         # 8259 PIC remapping & EOI acknowledgment
-│   └── types.h                            # Fixed-width integer type definitions
+│   ├── types.h                            # Fixed-width integer type definitions
+│   └── terminal.c / .h                    # Interactive myos> command shell
 ├── images/
-│   └── task1.png                          # Task 1 verification screenshot
+│   ├── task1.png                          # Task 1 keyboard IRQ verification screenshot
+│   ├── task2.png                          # Task 2 circular input buffer screenshot
+│   └── task3.png                          # Task 3 shell verification screenshot
 ├── iso/
 │   └── boot/grub/                         # GRUB stage2 bootloader & menu.lst
 ├── source/
@@ -80,6 +83,22 @@ char getc(void)
 ```
 
 ![Task 2 Input Buffer Verification](images/task2.png)
+
+### Task 3: Interactive `myos>` Command Shell (40%)
+* **Command Table & Dispatcher (`drivers/terminal.c` & `drivers/terminal.h`):** Implemented a command lookup table mapping command names (`help`, `echo`, `clear`, `version`, `shutdown`) to function pointers (`void (*function)(char *args)`).
+* **Input Parsing & Validation:** Reads user lines via `readline()`, trims leading whitespace, ignores empty lines cleanly, splits the first word as the command name and remaining text as arguments, and prints a clear error message for unrecognized commands.
+* **Built-in Commands:** Added `help` (lists commands), `echo [text]` (prints arguments), `clear` (resets the VGA framebuffer), `version` (prints kernel build info), and `shutdown` (disables interrupts and halts the CPU cleanly).
+
+```c
+for (i = 0; i < COMMAND_COUNT; i++) {
+    if (str_cmp(cmd, command_table[i].name) == 0) {
+        command_table[i].function(args);
+        return;
+    }
+}
+```
+
+![Task 3 Shell Verification](images/task3.png)
 
 ## Build & Verification
 
