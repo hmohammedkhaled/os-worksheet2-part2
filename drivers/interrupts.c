@@ -1,7 +1,6 @@
 #include "drivers/interrupts.h"
 #include "drivers/pic.h"
 #include "drivers/io.h"
-#include "drivers/framebuffer.h"
 #include "drivers/keyboard.h"
 
 #define INTERRUPTS_DESCRIPTOR_COUNT 256
@@ -51,7 +50,7 @@ void interrupt_handler(__attribute__((unused)) struct cpu_state cpu,
                 if (!(input & 0x80) && input <= KEYBOARD_MAX_ASCII) {
                     ascii = keyboard_scan_code_to_ascii(input);
                     if (ascii != 0) {
-                        fb_write_char(ascii);
+                        keyboard_buffer_put((char)ascii);
                     }
                 }
             }

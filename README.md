@@ -54,7 +54,32 @@ case INTERRUPTS_KEYBOARD:
 
 ![Task 1 Keyboard IRQ Verification](images/task1.png)
 
----
+### Task 2: Circular Input Buffer API (`getc` & `readline`) (20%)
+* **Interrupt-Safe Circular Buffer (`drivers/keyboard.c` & `drivers/keyboard.h`):** Replaced direct ISR screen output with a 256-byte circular FIFO queue (`input_buffer`) indexed by `read_idx` and `write_idx`, dropping excess bytes safely when full to prevent buffer overflow.
+* **`getc()` Implementation:** Disables hardware interrupts briefly (`cli`/`sti`) while reading from the shared circular queue to prevent race conditions with IRQ1, returning `0` cleanly when the buffer is empty.
+* **`readline()` Implementation:** Polls `getc()` while halting the CPU (`hlt`) when idle, echoes printable characters, handles `\b` (backspace) safely without erasing prompt text, enforces `max_len - 1` bounds checking, and null-terminates the buffer upon `\n`.
+
+```c
+char getc(void)
+{
+    char c;
+
+    disable_hardware_interrupts();
+    if (buffer_count == 0) {
+        enable_hardware_interrupts();
+        return 0;
+    }
+
+    c = (char)input_buffer[read_idx];
+    read_idx = (read_idx + 1) % INPUT_BUFFER_SIZE;
+    buffer_count--;
+    enable_hardware_interrupts();
+
+    return c;
+}
+```
+
+![Task 2 Input Buffer Verification](images/task2.png)
 
 ## Build & Verification
 

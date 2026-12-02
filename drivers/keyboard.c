@@ -1,11 +1,79 @@
 #include "drivers/keyboard.h"
 #include "drivers/io.h"
+#include "drivers/framebuffer.h"
+#include "drivers/hardware_interrupt_enabler.h"
 
 #define KEYBOARD_DATA_PORT 0x60
+
+static volatile u8int  input_buffer[INPUT_BUFFER_SIZE];
+static volatile u32int read_idx = 0;
+static volatile u32int write_idx = 0;
+static volatile u32int buffer_count = 0;
 
 u8int keyboard_read_scan_code(void)
 {
     return inb(KEYBOARD_DATA_PORT);
+}
+
+void keyboard_buffer_put(char c)
+{
+    if (buffer_count >= INPUT_BUFFER_SIZE) {
+        return; /* Drop character safely if buffer is full */
+    }
+
+    input_buffer[write_idx] = (u8int)c;
+    write_idx = (write_idx + 1) % INPUT_BUFFER_SIZE;
+    buffer_count++;
+}
+
+char getc(void)
+{
+    char c;
+
+    disable_hardware_interrupts();
+    if (buffer_count == 0) {
+        enable_hardware_interrupts();
+        return 0; /* Empty buffer */
+    }
+
+    c = (char)input_buffer[read_idx];
+    read_idx = (read_idx + 1) % INPUT_BUFFER_SIZE;
+    buffer_count--;
+    enable_hardware_interrupts();
+
+    return c;
+}
+
+u32int readline(char *buf, u32int max_len)
+{
+    u32int i = 0;
+    char c;
+
+    if (buf == 0 || max_len == 0) {
+        return 0;
+    }
+
+    while (1) {
+        c = getc();
+        if (c == 0) {
+            __asm__ __volatile__("hlt");
+            continue;
+        }
+
+        if (c == '\n') {
+            fb_write_char('\n');
+            buf[i] = '\0';
+            return i;
+        } else if (c == '\b') {
+            if (i > 0) {
+                i--;
+                fb_write_char('\b');
+            }
+        } else if (i < max_len - 1) {
+            buf[i++] = c;
+            fb_write_char(c);
+        }
+    }
 }
 
 u8int keyboard_scan_code_to_ascii(u8int scan_code)
