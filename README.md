@@ -1,6 +1,6 @@
 # UFCFWK-15-2 Operating Systems — Worksheet 2 (Part 2): Inputs & Interrupts
 
-A bare-metal 32-bit x86 kernel extending the VGA framebuffer driver from Part 1 with Programmable Interrupt Controller (PIC) remapping, an Interrupt Descriptor Table (IDT), hardware keyboard interrupt handling (IRQ1), a circular input buffer, and an interactive command shell.
+A 32-bit x86 metal kernel which builds on the VGA frame buffer code from Part 1 by also implementing PIC re-mapping, an IDT, keyboard (IRQ1) interrupt support, a ring buffer and a command line interface.
 
 ## Repository Structure
 
@@ -35,10 +35,12 @@ os-worksheet2-part2/
 ## Tasks & Implementation
 
 ### Task 1: Interrupt Handling & Live Keyboard Echo (20%)
-* **8259 PIC Remapping (`drivers/pic.c` & `drivers/pic.h`):** Remapped Master and Slave PIC vectors to IDT offsets `0x20` and `0x28` so hardware IRQs do not conflict with CPU exceptions, masking all lines except IRQ1 (`0xFD`) and sending End-of-Interrupt (`0x20`) signals after handling each keystroke.
-* **IDT & Assembly ISR Stubs (`drivers/interrupts.c`, `drivers/interrupt_asm.asm`, `drivers/interrupt_handlers.asm`):** Populated a 256-entry 32-bit Interrupt Descriptor Table, registered `interrupt_handler_33` as a 32-bit interrupt gate (`0x8E`), loaded `IDTR` via `lidt`, and enabled hardware interrupts with `sti`.
-* **PS/2 Scan Code Decoding (`drivers/keyboard.c` & `drivers/keyboard.h`):** Read make/break scan codes from data port `0x60` whenever status port `0x64` indicates data is ready, filtered out key-release codes (`bit 7`), mapped US QWERTY keys to ASCII, and rendered characters—including `\b` (backspace) and `\n` (newline)—directly to the framebuffer.
-
+PIC Redirection (drivers/pic.c and drivers/pic.h)
+The Master and Slave PICs were redirected to interrupt table addresses 0x20 and 0x28 so that hardware and CPU interrupts could be distinguished. All PIC interrupt lines were masked, except for IRQ1 (0xFD). Following each key press, End-of-Interrupt (0x20) was generated.
+IDT and Assembly Interrupt Service Routines (drivers/interrupts.c, drivers/interrupt_asm.asm and drivers/interrupt_handlers.asm)
+A 256-element 32-bit Interrupt Descriptor Table was constructed. The function ‘interrupt_handler_33’ was then added to the IDT as a 32-bit interrupt gate (0x8E). Finally, the IDTR was initialised using lidt and the CPU was then allowed to receive hardware interrupts by executing sti.
+PS/2 Scan Code Translation (drivers/keyboard.c and drivers/keyboard.h)
+Whilst the keyboard’s status port (0x64) indicated that data was available, make/break scan codes were retrieved from the keyboard’s data port (0x60). Key release scan codes (where bit 7 was set) were ignored. US QWERTY keyboard scan codes were translated to ASCII. Characters, including backspace (\b) and newline (\n), were then immediately output to the framebuffer.
 ```c
 case INTERRUPTS_KEYBOARD:
     while (inb(0x64) & 1) {
@@ -58,9 +60,12 @@ case INTERRUPTS_KEYBOARD:
 ![Task 1 Keyboard IRQ Verification](images/task1.png)
 
 ### Task 2: Circular Input Buffer API (`getc` & `readline`) (20%)
-* **Interrupt-Safe Circular Buffer (`drivers/keyboard.c` & `drivers/keyboard.h`):** Replaced direct ISR screen output with a 256-byte circular FIFO queue (`input_buffer`) indexed by `read_idx` and `write_idx`, dropping excess bytes safely when full to prevent buffer overflow.
-* **`getc()` Implementation:** Disables hardware interrupts briefly (`cli`/`sti`) while reading from the shared circular queue to prevent race conditions with IRQ1, returning `0` cleanly when the buffer is empty.
-* **`readline()` Implementation:** Polls `getc()` while halting the CPU (`hlt`) when idle, echoes printable characters, handles `\b` (backspace) safely without erasing prompt text, enforces `max_len - 1` bounds checking, and null-terminates the buffer upon `\n`.
+Interrupt Safe Buffer (drivers/keyboard.c and drivers/keyboard.h)
+A 256 byte circular buffer (input_buffer) was introduced, along with read and write indexes. When the buffer becomes full, extra bytes are discarded to avoid overflow. This was used as an alternative to screen printing within ISRs.
+getc()
+The hardware’s interrupts are masked and unmasked (cli/sti) during getc() so as to avoid race conditions with IRQ1. On an empty buffer, 0 is returned in a controlled manner.
+readline()
+Whilst in an ‘hlt’ state, the CPU polls getc(). As well as repeating getc(), it also outputs visual feedback for readable input. Backspace (\b) is dealt with safely so as not to remove prompt information. An upper limit of max_len - 1 is strictly observed. Finally, the buffer is null terminated on encountering a newline character (\n).
 
 ```c
 char getc(void)
@@ -85,10 +90,12 @@ char getc(void)
 ![Task 2 Input Buffer Verification](images/task2.png)
 
 ### Task 3: Interactive `myos>` Command Shell (40%)
-* **Command Table & Dispatcher (`drivers/terminal.c` & `drivers/terminal.h`):** Implemented a command lookup table mapping command names (`help`, `echo`, `clear`, `version`, `shutdown`) to function pointers (`void (*function)(char *args)`).
-* **Input Parsing & Validation:** Reads user lines via `readline()`, trims leading whitespace, ignores empty lines cleanly, splits the first word as the command name and remaining text as arguments, and prints a clear error message for unrecognized commands.
-* **Built-in Commands:** Added `help` (lists commands), `echo [text]` (prints arguments), `clear` (resets the VGA framebuffer), `version` (prints kernel build info), and `shutdown` (disables interrupts and halts the CPU cleanly).
-
+Command Table and Dispatcher (drivers/terminal.c / drivers/terminal.h)
+A command table was created to translate command strings including help, echo, clear, version and shutdown into function pointers (`void (function)(char args)`).
+Input Handling and Validation
+User input is obtained using readline(). Leading spaces are removed and blank lines are ignored. The first word is taken as a command and the rest as arguments. An appropriate error message is displayed if the command is not recognised.
+Built In Commands
+Commands include help (displays a list of commands), echo [text] (outputs arguments), clear (cleans the VGA frame buffer), version (outputs kernel build information) and shutdown (turns off interrupts and then stops the CPU in an orderly manner).
 ```c
 for (i = 0; i < COMMAND_COUNT; i++) {
     if (str_cmp(cmd, command_table[i].name) == 0) {
